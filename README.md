@@ -16,15 +16,10 @@ may not be found for hours or days: nobody saw it, the phone cannot call, and no
 never came out of the forest. The golden hour is lost before anyone starts looking.
 
 ## Abstract
-1. **Tags at the checkpost.** Every vehicle entering the forest section gets a small tag on loan:
-   **BLE** for bikes and cars on busy routes, **BLE + LoRa** for trucks and remote routes.
-2. **Midpoints every 3–5 km** (a pole with an ESP32, BLE + LoRa, 4G uplink) hear passing tags and
-   report to a **control room** at the checkpost.
-3. **Every tagged vehicle is a witness.** A crashed tag beeps "I'm OK?" for 20 s. If nobody presses
-   the button, it broadcasts an urgent beacon. Any tagged vehicle passing by picks it up and
-   **carries the alert** to the next midpoint, even where there is no network at all.
-4. **Segment check.** A vehicle seen at M1 that never reaches M2 in time is flagged
-   **"missing between M1 and M2"**, even if its tag is destroyed.
+Forest roads and remote areas often lack reliable network connectivity, making it difficult to track vehicles and respond quickly to accidents or emergencies. This project proposes a smart vehicle tracking and emergency alert system using Bluetooth Low Energy (BLE), LoRa, ESP32, and 4G communication technologies. Vehicles entering the forest are provided with temporary tracking tags based on their type and travel route. BLE is used for vehicles operating on busy routes, while BLE combined with LoRa is used for trucks and vehicles travelling through remote areas. ESP32-based monitoring stations are installed at intervals of 3–5 km to detect passing vehicle tags and transmit their information to a central control room.
+
+In the event of an accident, the vehicle tag activates an audible alert for 20 seconds, allowing the occupants to indicate that they are safe. If no response is received, the tag automatically generates an emergency beacon. Nearby tagged vehicles can detect this beacon and carry the emergency information to the next monitoring station, enabling alert transmission even in areas without network connectivity. Additionally, the system uses segment-based tracking to identify vehicles that fail to reach the next monitoring station within the expected time. This allows the control room to flag the last known road segment where a vehicle may have encountered an emergency, even if its tracking tag is damaged or destroyed. The proposed system aims to improve vehicle safety, emergency response time, and monitoring efficiency in forest regions.
+
 
 ```mermaid
 flowchart LR
