@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LastSeen · Control Room</title>
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<script src="/static/leaflet/leaflet.js"></script>
+<style>
+  :root {
+    --ink:#07060b; --panel:#0f0b19; --panel2:#160f27; --line:#261a41;
+    --plum:#2e1a47; --violet:#7c4dff; --lilac:#b9a3ff;
+    --yellow:#ffd23f; --text:#ece8f5; --muted:#8f86a8;
+    --red:#ff4d5e; --orange:#ff8a3d; --green:#3ddc97;
+    --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; }
+  body { margin:0; background:var(--ink); color:var(--text); font:14px/1.45 "Segoe UI", system-ui, sans-serif; display:flex; flex-direction:column; }
+  button { font:inherit; color:inherit; cursor:pointer; }
+
+  /* top bar */
+  .top { display:flex; align-items:center; gap:14px; padding:12px 20px; background:linear-gradient(90deg, #120a24, #07060b 70%); border-bottom:1px solid var(--line); }
+  .brand { font-weight:800; font-size:19px; letter-spacing:.2px; display:flex; align-items:center; gap:9px; }
+  .brand i { width:10px; height:10px; border-radius:50%; background:var(--yellow); box-shadow:0 0 12px var(--yellow); }
+  .route { color:var(--muted); font-size:13px; }
+  .pills { display:flex; gap:8px; margin-left:auto; align-items:center; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:999px; background:var(--panel2); border:1px solid var(--line); color:var(--muted); display:flex; align-items:center; gap:6px; white-space:nowrap; }
+  .pill b { color:var(--text); font-weight:600; }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--muted); }
+  .dot.on { background:var(--green); box-shadow:0 0 8px var(--green); } .dot.off { background:var(--red); }
+  .pill.sim { background:var(--yellow); color:#1a1300; border-color:var(--yellow); font-weight:700; }
+  .clock { font-family:var(--mono); color:var(--muted); font-size:13px; }
+
+  .leaflet-tooltip.vlbl { color:var(--text); border-color:var(--lilac); background:#160f27; }
+  /* live numbers strip */
+  .stats { display:flex; gap:0; border-bottom:1px solid var(--line); background:var(--panel); }
+  .stat { flex:1; padding:7px 20px; display:flex; align-items:baseline; gap:8px; border-right:1px solid var(--line); white-space:nowrap; }
+  .stat:last-child { border-right:0; }
+  .stat b { font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat span { font-size:11px; letter-spacing:1px; text-transform:uppercase; color:var(--muted); }
+  .stat.hot b { color:var(--red); } .stat.gold b { color:var(--yellow); }
+
+  /* layout */
+  .main { flex:1; display:grid; grid-template-columns: 430px 1fr; min-height:0; }
+  .side { overflow:auto; padding:16px; border-right:1px solid var(--line); display:flex; flex-direction:column; gap:16px; }
+  .right { display:grid; grid-template-rows: 1fr 210px; min-height:0; }
+  h3 { margin:0 0 10px; font-size:11px; letter-spacing:1.6px; text-transform:uppercase; color:var(--lilac); font-weight:700; display:flex; justify-content:space-between; align-items:center; }
+  h3 span { color:var(--muted); letter-spacing:.3px; text-transform:none; font-weight:500; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px; }
+
+  /* simulation */
+  .chips { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .chip { background:var(--panel2); border:1px solid var(--line); border-radius:10px; padding:9px 10px; text-align:left; transition:.15s; }
+  .chip:hover { border-color:var(--violet); }
+  .chip.on { border-color:var(--yellow); box-shadow:inset 0 0 0 1px var(--yellow); }
+  .chip b { display:block; font-size:13px; } .chip small { color:var(--muted); font-size:11.5px; }
+  .simrow { display:flex; gap:8px; margin-top:10px; align-items:center; }
+  .simrow select, .form input, .form select { background:var(--ink); color:var(--text); border:1px solid var(--line); border-radius:8px; padding:6px 8px; font:inherit; font-size:13px; }
+  .btn { background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:13px; }
+  .btn:hover { border-color:var(--violet); }
+  .btn.y { background:var(--yellow); color:#1a1300; border-color:var(--yellow); font-weight:700; }
+  .btn.ghost { background:transparent; }
+  .simlog { margin-top:10px; font-family:var(--mono); font-size:11.5px; color:var(--muted); max-height:92px; overflow:hidden; }
+  .simlog div { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .simlog div:first-child { color:var(--text); }
+
+  /* alerts */
+  .alert { border-radius:12px; padding:12px 14px; margin-bottom:10px; background:linear-gradient(135deg, #2a0f1c, #170b16); border:1px solid #4a1626; }
+  .alert.OVERDUE { background:linear-gradient(135deg, #2a2208, #16120a); border-color:#4d3d0e; }
+  .alert.NO_RESPONSE { background:linear-gradient(135deg, #2b170b, #170f0a); border-color:#4d2a12; }
+  .alert .k { font-size:11px; letter-spacing:1.4px; font-weight:800; color:var(--red); }
+  .alert.OVERDUE .k { color:var(--yellow); } .alert.NO_RESPONSE .k { color:var(--orange); }
+  .alert .v { font-size:17px; font-weight:700; margin:2px 0 4px; display:flex; justify-content:space-between; }
+  .alert .v small { font-family:var(--mono); font-size:12px; color:var(--muted); font-weight:400; }
+  .alert .s { color:#cfc6e6; font-size:13px; }
+  .alert .lat { display:inline-block; margin-top:6px; font-size:12px; color:var(--yellow); font-family:var(--mono); }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; }
+  .acts button { background:#ffffff10; border:1px solid #ffffff1c; border-radius:7px; padding:3px 9px; font-size:12px; }
+  .acts button:hover { border-color:var(--yellow); }
+  .empty { color:var(--muted); font-size:13px; }
+
+  /* vehicles */
+  .veh { display:grid; grid-template-columns: 10px 1fr auto; gap:10px; align-items:center; padding:9px 4px; border-bottom:1px solid var(--line); }
+  .veh:last-child { border-bottom:0; }
+  .veh .st { width:10px; height:10px; border-radius:3px; background:var(--muted); }
+  .st.INSIDE { background:var(--violet); } .st.EXITED { background:var(--green); } .st.URGENT { background:var(--red); box-shadow:0 0 10px var(--red); }
+  .st.NO_RESPONSE { background:var(--orange); } .st.OVERDUE { background:var(--yellow); box-shadow:0 0 10px var(--yellow); }
+  .veh .n { font-weight:650; }
+  .veh .m { color:var(--muted); font-size:12px; }
+  .veh .m b { color:var(--text); font-weight:600; }
+  .tagr { font-size:10px; font-weight:800; letter-spacing:.6px; padding:1px 5px; border-radius:4px; margin-left:6px; vertical-align:1px; background:var(--plum); color:var(--lilac); }
+  .tagr.lora { background:#3a2c05; color:var(--yellow); }
+  .neg { color:var(--red); }
+  .veh .btn { padding:3px 9px; font-size:12px; }
+
+  .form { display:grid; grid-template-columns: 60px 1fr; gap:8px; margin-top:12px; }
+  .form .row2 { grid-column:1/-1; display:grid; grid-template-columns:1fr 1fr 1fr auto; gap:8px; }
+  .hidden { display:none !important; }
+
+  /* map + log */
+  #map { height:100%; background:#0b0814; }
+  .leaflet-container { font:inherit; }
+  .darktiles { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.5); }
+  .leaflet-tooltip.lbl { background:var(--ink); color:var(--yellow); border:1px solid var(--yellow); font-weight:700; font-size:11px; padding:1px 6px; box-shadow:none; }
+  .leaflet-tooltip.lbl:before { display:none; }
+  .leaflet-tooltip { background:var(--panel); color:var(--text); border:1px solid var(--line); }
+  .maptools { position:absolute; z-index:500; right:14px; top:14px; display:flex; gap:8px; }
+  .maptools label { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:12px; display:flex; gap:6px; align-items:center; color:var(--muted); cursor:pointer; }
+  .legend { position:absolute; z-index:500; left:14px; bottom:14px; background:#0f0b19e6; border:1px solid var(--line); border-radius:10px; padding:8px 12px; font-size:12px; color:var(--muted); display:flex; gap:14px; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:5px; vertical-align:0; }
+  .mapwrap { position:relative; min-height:0; }
+  .bottom { border-top:1px solid var(--line); display:grid; grid-template-columns:1.4fr 1fr; min-height:0; }
+  .bottom > div { padding:12px 16px; overflow:auto; }
+  .bottom > div + div { border-left:1px solid var(--line); }
+  .ev { font-size:12.5px; padding:4px 0; border-bottom:1px dashed var(--line); color:#cfc6e6; }
+  .ev time { font-family:var(--mono); color:var(--muted); margin-right:8px; }
+  .ev .x { color:var(--yellow); font-weight:700; }
+  .ev .x.r { color:var(--red); }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="brand"><i></i>LastSeen</div>
+  <div class="route" id="routeName"></div>
+  <div class="pills">
+    <span class="pill sim hidden" id="simPill"></span>
+    <span class="pill" id="linkPill"><span class="dot"></span>Uplink</span>
+    <span id="midPills" style="display:flex;gap:6px"></span>
+    <span class="clock" id="clock"></span>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat"><b id="stInside">0</b><span>vehicles in section</span></div>
+  <div class="stat" id="stOpenBox"><b id="stOpen">0</b><span>open alerts</span></div>
+  <div class="stat gold"><b id="stMedian">–</b><span id="stMedianLbl">median crash → alert</span></div>
+  <div class="stat"><b id="stOk">0</b><span>false alarms avoided</span></div>
+</div>
+
+<div class="main">
+  <div class="side">
+    <div class="box">
+      <h3>Simulation <span>no hardware needed</span></h3>
+      <div class="chips" id="chips"></div>
+      <div class="simrow">
+        <span class="m" style="color:var(--muted);font-size:12px">Speed</span>
+        <select id="speed"><option value="10">×10</option><option value="20" selected>×20</option><option value="40">×40</option><option value="60">×60</option></select>
+        <button class="btn" onclick="post('/api/sim/stop')">Stop</button>
+        <button class="btn ghost" style="margin-left:auto" onclick="resetAll()">Reset</button>
+      </div>
+      <div class="simlog" id="simlog"></div>
+    </div>
+
+    <div>
+      <h3>Alerts <span id="alertCount"></span></h3>
+      <div id="alerts"></div>
+    </div>
+
+    <div class="box">
+      <h3>Vehicles in section <span><button class="btn ghost" style="padding:2px 8px;font-size:12px" onclick="toggleForm()">+ Add</button></span></h3>
+      <div id="vehicles"></div>
+      <form class="form hidden" id="regForm" onsubmit="registerTag(event)">
+        <input id="rTag" type="number" min="1" placeholder="Tag" required>
+        <input id="rNo" placeholder="Vehicle number" maxlength="20">
+        <div class="row2">
+          <select id="rType"><option value="1">Bike</option><option value="2">Car</option><option value="3">Truck</option></select>
+          <select id="rRadio"><option value="ble">BLE tag</option><option value="lora">BLE + LoRa</option></select>
+          <select id="rSide"><option value="A">Enters at A</option><option value="B">Enters at B</option></select>
+          <button class="btn y" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="right">
+    <div class="mapwrap">
+      <div id="map"></div>
+      <div class="maptools"><label><input type="checkbox" id="truthToggle" checked> True positions (simulation)</label></div>
+      <div class="legend">
+        <span><i style="background:var(--yellow)"></i>Midpoint</span>
+        <span><i style="background:var(--violet);box-shadow:0 0 0 2px #ece8f5"></i>Last report</span>
+        <span><i style="background:var(--lilac)"></i>True position (sim)</span>
+        <span><i style="background:var(--red)"></i>Search zone</span>
+      </div>
+    </div>
+    <div class="bottom">
+      <div><h3>Live feed</h3><div id="events"></div></div>
+      <div><h3>Actions taken</h3><div id="escal"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm = ts => ts ? new Date(ts * 1000).toLocaleTimeString('en-IN', {hour12:false}) : '—';
+const mmss = s => { const n = s < 0; s = Math.abs(Math.round(s)); return (n ? '-' : '') + Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const KIND = { URGENT:'CRASH DETECTED', NO_RESPONSE:'NO RESPONSE AFTER STOP', OVERDUE:'MISSING IN SEGMENT' };
+const ACTION = { CALLED:'Called rider', TEAM_DISPATCHED:'Search team sent', ESCALATED_108:'Escalated to 108', ESCALATED_112:'Escalated to 112',
+  RESOLVED:'Resolved', AUTO_RIDER_PRESSED_OK:'Auto · rider pressed OK', AUTO_VEHICLE_EXITED:'Auto · vehicle exited',
+  AUTO_EXPLAINED_BY_CRASH_ALERT:'Auto · merged into crash alert' };
+const SCEN = [['busy','Busy route','BLE witness carries it'],['remote','Remote route','LoRa tag calls out'],
+              ['silent','Silent crash','missed-segment check'],['falsealarm','Tea stop','false alarm, no alert']];
+const STATE_TXT = { MOVING:'moving', STOPPED:'stopped', OK:'OK', NO_RESPONSE:'no response', URGENT:'urgent' };
+let ROUTE = null, map, dyn, running = null;
+
+async function post(url, body) {
+  const r = await fetch(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body || {})});
+  if (!r.ok) alert(await r.text());
+  refresh();
+}
+const startSim = n => post('/api/sim/start', {scenario:n, speed:+$('#speed').value});
+const escalate = (id, a) => post('/api/escalate', {alert_id:id, action:a});
+function resetAll() { if (confirm('Clear all vehicles, alerts and logs?')) post('/api/reset'); }
+function toggleForm() { $('#regForm').classList.toggle('hidden'); }
+function registerTag(e) {
+  e.preventDefault();
+  post('/api/register', {tag_id:+$('#rTag').value, vehicle_no:$('#rNo').value, vtype:+$('#rType').value, radio:$('#rRadio').value, entry_side:$('#rSide').value});
+  e.target.reset(); toggleForm();
+}
+
+$('#chips').innerHTML = SCEN.map(([k, t, d]) => `<button class="chip" data-k="${k}" onclick="startSim('${k}')"><b>${t}</b><small>${d}</small></button>`).join('');
+
+async function initMap() {
+  ROUTE = await (await fetch('/api/route')).json();
+  $('#routeName').textContent = `${ROUTE.name} · ${ROUTE.length_km} km`;
+  map = L.map('map', {zoomControl:false, attributionControl:true});
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, className:'darktiles',
+    attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+  L.polyline(ROUTE.points, {color:'#7c4dff', weight:12, opacity:.18}).addTo(map);
+  L.polyline(ROUTE.points, {color:'#b9a3ff', weight:3, opacity:.9}).addTo(map);
+  ROUTE.nodes.forEach(n => {
+    const mp = n.type === 'midpoint';
+    L.circleMarker([n.lat, n.lon], {radius: mp ? 7 : 9, color: mp ? '#ffd23f' : '#ece8f5', weight:2, fillColor: mp ? '#ffd23f' : '#07060b', fillOpacity:1})
+      .bindTooltip(mp ? n.id : (n.id === 'CP-A' ? 'A' : 'B'), {permanent:true, direction:'right', className:'lbl', offset:[8, 0]})
+      .addTo(map);
+  });
+  map.fitBounds(ROUTE.points, {padding:[40, 40]});
+  dyn = L.layerGroup().addTo(map);
+}
+
+function renderTop(s) {
+  const lp = $('#linkPill');
+  lp.innerHTML = `<span class="dot ${s.mqtt ? 'on' : ''}"></span>${s.mqtt ? 'MQTT live' : 'Local mode'}`;
+  $('#midPills').innerHTML = s.midpoints.map(m => `<span class="pill" title="${esc(midTip(m))}"><span class="dot ${m.online ? 'on' : 'off'}"></span><b>${m.mid}</b>${m.online ? `4G · ${m.age_s}s` : 'offline'}</span>`).join('');
+  running = s.sim.running;
+  const sp = $('#simPill');
+  sp.classList.toggle('hidden', !running);
+  if (running) { sp.textContent = `SIM ×${running.speed} · ${running.title}`; $('#speed').value = String(running.speed); }
+  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', !!running && c.dataset.k === running.name));
+  $("#simlog").innerHTML = s.sim.log.slice(-5).reverse().map(l => `<div>› ${esc(l.msg)}</div>`).join('') || '<div>Pick a scenario to start.</div>';
+}
+
+function midTip(m) {
+  if (m.age_s == null) return `${m.mid} · no heartbeat yet`;
+  return `${m.mid} · ${m.lora === false ? 'BLE' : 'BLE + LoRa'} · uplink 4G (Wi-Fi in simulation) · ` +
+    (m.online ? `last heartbeat ${m.age_s} s ago` : `offline, last heard ${m.age_s} s ago`) +
+    (m.wifi_rssi != null ? ` · signal ${m.wifi_rssi} dBm` : '') + (m.packets_rx != null ? ` · ${m.packets_rx} packets` : '');
+}
+function renderStats(s) {
+  const t = s.stats || {};
+  $('#stInside').textContent = t.inside ?? 0;
+  $('#stOpen').textContent = t.open ?? 0;
+  $('#stOpenBox').classList.toggle('hot', (t.urgent || 0) > 0);
+  $('#stMedian').textContent = t.median_alert || '–';
+  $('#stMedianLbl').textContent = t.crashes ? `median crash → alert · ${t.crashes}` : 'median crash → alert';
+  $('#stOk').textContent = t.ok_pressed ?? 0;
+}
+function renderAlerts(s) {
+  $('#alertCount').textContent = s.alerts.length ? `${s.alerts.length} open` : '';
+  $('#alerts').innerHTML = s.alerts.map(a => `
+    <div class="alert ${a.kind}">
+      <div class="k">${KIND[a.kind] || a.kind}</div>
+      <div class="v">${esc(a.vehicle_no)} <small>${hm(a.ts)}</small></div>
+      <div class="s">${esc(a.source)}</div>
+      ${a.latency_text ? `<span class="lat">⏱ detected → control room in ${a.latency_text}</span>` : ''}
+      <div class="acts">
+        <button onclick="escalate(${a.id},'CALLED')">Called</button>
+        <button onclick="escalate(${a.id},'TEAM_DISPATCHED')">Team sent</button>
+        <button onclick="escalate(${a.id},'ESCALATED_108')">108</button>
+        <button onclick="escalate(${a.id},'ESCALATED_112')">112</button>
+        <button onclick="escalate(${a.id},'RESOLVED')">Resolve</button>
+        ${a.zone_lat != null ? `<button onclick="map.setView([${a.zone_lat},${a.zone_lon}],15)">Locate</button>` : ''}
+      </div>
+    </div>`).join('') || '<div class="empty">All clear. No open alerts.</div>';
+}
+
+function renderVehicles(s) {
+  $('#vehicles').innerHTML = s.vehicles.map(v => {
+    let where = v.last_node ? `last seen <b>${v.last_node}</b> ${hm(v.last_node_ts)}` : 'not yet seen';
+    if (v.trip_status === 'INSIDE' && v.next_node) where += ` · next <b>${v.next_node}</b> <span class="${v.next_left_s < 0 ? 'neg' : ''}">${mmss(v.next_left_s)}</span>`;
+    if (v.trip_status === 'EXITED') where = `exited ${hm(v.exit_ts)}`;
+    const act = v.trip_status === 'INSIDE' ? `<button class="btn" onclick="post('/api/checkout',{tag_id:${v.tag_id}})">Out</button>`
+      : (v.registered ? `<button class="btn" onclick="post('/api/checkin',{tag_id:${v.tag_id}})">In</button>` : '');
+    return `<div class="veh"><div class="st ${v.badge}"></div>
+      <div><div class="n">${esc(v.vehicle_no)}<span class="tagr ${v.radio}">${v.radio === 'lora' ? 'LoRa' : 'BLE'}</span></div>
+      <div class="m">${v.vtype_name.toLowerCase()} · ${where}</div></div>${act}</div>`;
+  }).join('') || '<div class="empty">No vehicles. Run a scenario or add one.</div>';
+}
+
+function renderMap(s) {
+  if (!dyn) return;
+  dyn.clearLayers();
+  s.alerts.forEach(a => {
+    if (a.seg_points) {
+      L.polyline(a.seg_points, {color:'#ffd23f', weight:14, opacity:.25}).addTo(dyn);
+      L.polyline(a.seg_points, {color:'#ffd23f', weight:4, dashArray:'8 8'}).bindTooltip(`${a.vehicle_no}: search ${a.seg_from} → ${a.seg_to}`).addTo(dyn);
+    } else if (a.zone_lat != null) {
+      L.circle([a.zone_lat, a.zone_lon], {radius:a.zone_r, color:'#ff4d5e', weight:2, fillOpacity:.15}).addTo(dyn);
+      L.circleMarker([a.zone_lat, a.zone_lon], {radius:5, color:'#ff4d5e', fillColor:'#ff4d5e', fillOpacity:1})
+        .bindTooltip(`${a.vehicle_no}: search here (±${Math.round(a.zone_r)} m)`).addTo(dyn);
+    }
+  });
+  s.midpoints.forEach(m => {
+    L.circle([m.lat, m.lon], {radius:80, color: m.online ? '#3ddc97' : '#ff4d5e', weight:1, fillOpacity:.06, dashArray:'3 4'})
+      .bindTooltip(midTip(m)).addTo(dyn);
+  });
+  s.vehicles.forEach(v => {
+    if (v.trip_status !== 'INSIDE' || v.last_lat == null) return;
+    const col = {URGENT:'#ff4d5e', NO_RESPONSE:'#ff8a3d', OVERDUE:'#ffd23f'}[v.badge] || '#7c4dff';
+    L.circleMarker([v.last_lat, v.last_lon], {radius:9, color:'#ece8f5', weight:2, fillColor:col, fillOpacity:.95})
+      .bindTooltip(`${esc(v.vehicle_no)}${v.last_node ? ' · ' + v.last_node : ''} · ${hm(v.last_heard_ts)}`,
+        {permanent:true, direction:'left', className:'lbl vlbl', offset:[-10, 0]}).addTo(dyn);
+  });
+  if ($('#truthToggle').checked) s.sim.truth.forEach(t => {
+    const crashed = t.status === 'crashed';
+    L.circleMarker([t.lat, t.lon], {radius: crashed ? 7 : 6, color: crashed ? '#ff4d5e' : '#b9a3ff', weight:2,
+      fillColor: crashed ? '#ff4d5e' : '#2e1a47', fillOpacity:1})
+      .bindTooltip(`${t.no}${t.carrying ? ' · carrying alert' : ''}${crashed ? ' · crashed' : ''}`, {direction:'top'}).addTo(dyn);
+  });
+}
+
+function renderLists(s) {
+  $('#events').innerHTML = s.events.map(e => `<div class="ev"><time>${hm(e.ts)}</time><b>${esc(e.vehicle_no)}</b> ·
+    <span class="x ${e.state >= 3 ? 'r' : ''}">${STATE_TXT[e.state_name] || e.state_name}</span> · ${esc(e.source)}</div>`).join('')
+    || '<div class="empty">Waiting for midpoints…</div>';
+  $('#escal').innerHTML = s.escalations.map(x => `<div class="ev"><time>${hm(x.ts)}</time><b>${esc(x.vehicle_no)}</b> · ${ACTION[x.action] || x.action.replace(/^AUTO_SEEN_AT_/, 'Auto · seen again at ')}</div>`).join('')
+    || '<div class="empty">No actions yet.</div>';
+}
+
+let busy = false;
+async function refresh() {
+  if (busy) return;            // never stack requests if one is slow
+  busy = true;
+  try {
+    const s = await (await fetch('/api/state', {cache:'no-store'})).json();
+    renderTop(s); renderStats(s); renderAlerts(s); renderVehicles(s); renderMap(s); renderLists(s);
+  } catch (e) { $('#linkPill').innerHTML = '<span class="dot off"></span>Server offline'; }
+  busy = false;
+}
+
+initMap().then(refresh);
+setInterval(refresh, 700);
+setInterval(() => $('#clock').textContent = new Date().toLocaleTimeString('en-IN', {hour12:false}), 1000);
+</script>
+</body>
+</html>
