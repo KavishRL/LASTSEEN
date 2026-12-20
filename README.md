@@ -15,7 +15,7 @@ On ghat and forest roads there is often **no mobile signal**. A rider who crashe
 may not be found for hours or days: nobody saw it, the phone cannot call, and nobody knows the vehicle
 never came out of the forest. The golden hour is lost before anyone starts looking.
 
-## The idea in four lines
+## Abstract
 1. **Tags at the checkpost.** Every vehicle entering the forest section gets a small tag on loan:
    **BLE** for bikes and cars on busy routes, **BLE + LoRa** for trucks and remote routes.
 2. **Midpoints every 3–5 km** (a pole with an ESP32, BLE + LoRa, 4G uplink) hear passing tags and
