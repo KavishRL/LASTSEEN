@@ -10,10 +10,11 @@ Team: Kavish Rajeshkumar · Yuvanesh S P · Thirivikraman P · Charan Sai Varma
 
 ---
 
-## The problem
+## The problem and proposed solution
 On ghat and forest roads there is often **no mobile signal**. A rider who crashes into a valley at night
 may not be found for hours or days: nobody saw it, the phone cannot call, and nobody knows the vehicle
 never came out of the forest. The golden hour is lost before anyone starts looking.
+Our main motive is to develop a reliable, low-cost forest vehicle monitoring and emergency alert system that operates even in network-dead zones using BLE, LoRa, vehicle-to-vehicle alert relaying, and segment-based tracking.
 
 ## Abstract
 Forest roads and remote areas often lack reliable network connectivity, making it difficult to track vehicles and respond quickly to accidents or emergencies. This project proposes a smart vehicle tracking and emergency alert system using Bluetooth Low Energy (BLE), LoRa, ESP32, and 4G communication technologies. Vehicles entering the forest are provided with temporary tracking tags based on their type and travel route. BLE is used for vehicles operating on busy routes, while BLE combined with LoRa is used for trucks and vehicles travelling through remote areas. ESP32-based monitoring stations are installed at intervals of 3–5 km to detect passing vehicle tags and transmit their information to a central control room.
