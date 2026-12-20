@@ -14,6 +14,7 @@ Team: Kavish Rajeshkumar · Yuvanesh S P · Thirivikraman P · Charan Sai Varma
 On ghat and forest roads there is often **no mobile signal**. A rider who crashes into a valley at night
 may not be found for hours or days: nobody saw it, the phone cannot call, and nobody knows the vehicle
 never came out of the forest. The golden hour is lost before anyone starts looking.
+
 Our main motive is to develop a reliable, low-cost forest vehicle monitoring and emergency alert system that operates even in network-dead zones using BLE, LoRa, vehicle-to-vehicle alert relaying, and segment-based tracking.
 
 ## Abstract
